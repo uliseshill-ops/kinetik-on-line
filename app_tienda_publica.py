@@ -274,10 +274,22 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# --- MAPEO AUXILIAR DE TALLAS POR CÓDIGO SKU ---
-CODIGO_A_TALLA = {
-    '1': 'XS', '2': 'S', '3': 'M', '4': 'G', '5': 'XG', '6': 'XXG', '7': 'UNITALLA'
+# --- CATÁLOGOS OFICIALES KINETIK (SINCRONIZADOS CON app_frontend.py) ---
+MAPEO_TALLA = {
+    'XS': '1', 'S': '2', 'M': '3', 'G': '4', 'XG': '5', 'XXG': '6', 'UNITALLA': '7'
 }
+CODIGO_A_TALLA = {v: k for k, v in MAPEO_TALLA.items()}
+
+MAPEO_COLOR = {
+    'NEGRO': '1', 'BLANCO': '2', 'ROJO': '3', 'VERDE': '4', 'GRIS': '5',
+    'NARANJA': '6', 'CAMUFLAJE': '7', 'ROSA': '8', 'CAFÉ': '9',
+    'AMARILLO': 'A', 'BEIGE': 'B', 'LILA': 'C', 'AZUL CLARO': 'D',
+    'AZUL OSCURO': 'E', 'AZUL CIELO': 'F', 'AZUL REY': 'G', 'MARRON': 'H',
+    'PURPURA': 'I', 'PISTACHE': 'J', 'ROSA MEX': 'K', 'VARIOS': 'L',
+    'ROSA NEON': 'M', 'VINO': 'N', 'OXFOR': 'O', 'VERDE FLUORESCENTE': 'P', 'ROSA PALIDO': 'Q'
+}
+CODIGO_A_COLOR = {v: k for k, v in MAPEO_COLOR.items()}
+CODIGO_A_COLOR['CAFE'] = 'CAFÉ'
 
 # --- PALETA DE COLORES OFICIAL KINETIK (MAPEO NOMBRE -> HEX / CSS) ---
 PALETA_COLORES_HEX = {
@@ -311,7 +323,7 @@ PALETA_COLORES_HEX = {
 }
 
 def renderizar_paleta_colores_html(colores_disponibles: list, color_activo: str, df_modelo: pd.DataFrame) -> str:
-    """Genera los círculos visuales (swatches) de colores del modelo e indica si tienen existencia."""
+    """Genera los círculos visuales (swatches) de los colores del modelo e indica su stock."""
     html_swatches = '<div style="display:flex; align-items:center; gap:8px; margin: 8px 0 10px 0; flex-wrap:wrap;">'
     html_swatches += '<span style="color:#A0AAB2; font-size:0.85rem; margin-right:2px;">Colores del modelo:</span>'
 
@@ -340,20 +352,35 @@ def renderizar_paleta_colores_html(colores_disponibles: list, color_activo: str,
     return html_swatches
 
 def detectar_talla_fila(row) -> str:
-    """Obtiene la talla oficial desde la columna 'talla' o la deduce del SKU."""
+    """Obtiene la talla desde la BD o la decodifica del penúltimo carácter del SKU."""
     talla_col = str(row.get('talla', '')).strip().upper()
     if talla_col and talla_col not in ['NAN', 'NONE', '']:
         return talla_col
     sku = str(row.get('codigo', '')).strip().upper()
-    if sku.endswith('XG'):
-        return 'XG'
-    if sku.endswith('XXG'):
-        return 'XXG'
-    if len(sku) >= 2 and sku[-1] in CODIGO_A_TALLA:
-        return CODIGO_A_TALLA[sku[-1]]
     if len(sku) >= 7:
         return CODIGO_A_TALLA.get(sku[-2], 'UNITALLA')
     return 'UNITALLA'
+
+def detectar_color_fila(row) -> str:
+    """Obtiene el color desde la BD o lo decodifica del último carácter del SKU usando MAPEO_COLOR."""
+    sku = str(row.get('codigo', '')).strip().upper()
+    color_col = str(row.get('color', '')).strip().upper()
+    if color_col == 'CAFE':
+        color_col = 'CAFÉ'
+    if color_col and color_col not in ['NAN', 'NONE', 'N/A', '']:
+        return color_col
+    if len(sku) >= 7:
+        return CODIGO_A_COLOR.get(sku[-1], 'N/A')
+    return 'N/A'
+
+def obtener_clave_modelo(row) -> str:
+    """Agrupa variantes de una misma prenda usando la raíz estructural del SKU (sin los 2 últimos caracteres [Talla][Color])."""
+    sku = str(row.get('codigo', '')).strip().upper()
+    if len(sku) >= 7 and sku[:-2].isdigit():
+        return f"SKU_BASE_{sku[:-2]}"
+    prenda = str(row.get('prenda', 'PRENDA')).strip().upper()
+    precio = str(row.get('precio_venta', '0'))
+    return f"{prenda}_{precio}"
 
 def extraer_imagenes_fila(row) -> list:
     """Extrae y limpia la lista de URLs de imágenes de una fila."""
@@ -489,15 +516,12 @@ try:
             if not df_filtrado.empty:
                 df_filtrado = df_filtrado.copy()
                 df_filtrado['talla_limpia'] = df_filtrado.apply(detectar_talla_fila, axis=1)
-                df_filtrado['color_limpio'] = df_filtrado['color'].fillna('N/A').astype(str).str.strip().str.upper()
+                df_filtrado['color_limpio'] = df_filtrado.apply(detectar_color_fila, axis=1)
                 df_filtrado['prenda_limpia'] = df_filtrado['prenda'].fillna('PRENDA').astype(str).str.strip().str.upper()
                 df_filtrado['existencia_num'] = pd.to_numeric(df_filtrado['existencia'], errors='coerce').fillna(0).astype(int)
 
-                # --- AGRUPACIÓN POR MODELO BASE (PRENDA + PRECIO) PARA UNIR COLORES Y TALLAS ---
-                df_filtrado['modelo_grupo'] = (
-                    df_filtrado['prenda_limpia'] + "_" +
-                    df_filtrado['precio_venta'].astype(str)
-                )
+                # --- AGRUPACIÓN POR RAÍZ DEL SKU (UNE TODOS LOS COLORES Y TALLAS DEL MISMO MODELO) ---
+                df_filtrado['modelo_grupo'] = df_filtrado.apply(obtener_clave_modelo, axis=1)
 
                 grupos_modelos = list(df_filtrado.groupby('modelo_grupo', sort=False))
                 st.caption(f"⚡ Mostrando {len(grupos_modelos)} modelos en catálogo ({len(df_filtrado)} variantes entre colores y tallas)")
@@ -552,7 +576,7 @@ try:
                                 talla_elegida = tallas_para_color[0]
                                 st.markdown(f"<span style='color:#B8FF33; font-size:0.9rem;'>📏 Talla única disponible: <b>{talla_elegida}</b></span>", unsafe_allow_html=True)
 
-                            # Obtenemos la fila exacta para color + talla (con respaldo si falta esa combinación)
+                            # Obtenemos la fila exacta para color + talla
                             fila_match = sub_color_df[sub_color_df['talla_limpia'] == talla_elegida]
                             if not fila_match.empty:
                                 row = fila_match.iloc[0]
