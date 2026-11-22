@@ -291,66 +291,6 @@ MAPEO_COLOR = {
 CODIGO_A_COLOR = {v: k for k, v in MAPEO_COLOR.items()}
 CODIGO_A_COLOR['CAFE'] = 'CAFÉ'
 
-# --- PALETA DE COLORES OFICIAL KINETIK (MAPEO NOMBRE -> HEX / CSS) ---
-PALETA_COLORES_HEX = {
-    'NEGRO': '#111111',
-    'BLANCO': '#FFFFFF',
-    'ROJO': '#E53935',
-    'VERDE': '#2E7D32',
-    'GRIS': '#757575',
-    'NARANJA': '#FF5722',
-    'CAMUFLAJE': 'linear-gradient(135deg, #4B5320 33%, #78866B 66%, #3B3C36 100%)',
-    'ROSA': '#F48FB1',
-    'CAFÉ': '#5D4037',
-    'CAFE': '#5D4037',
-    'AMARILLO': '#FDD835',
-    'BEIGE': '#D7CCC8',
-    'LILA': '#BA68C8',
-    'AZUL CLARO': '#4FC3F7',
-    'AZUL OSCURO': '#1A237E',
-    'AZUL CIELO': '#81D4FA',
-    'AZUL REY': '#1565C0',
-    'MARRON': '#4E342E',
-    'PURPURA': '#6A1B9A',
-    'PISTACHE': '#AED581',
-    'ROSA MEX': '#E91E63',
-    'VARIOS': 'conic-gradient(#E53935, #FDD835, #43A047, #1E88E5, #E53935)',
-    'ROSA NEON': '#FF1493',
-    'VINO': '#722F37',
-    'OXFOR': '#37474F',
-    'VERDE FLUORESCENTE': '#CCFF00',
-    'ROSA PALIDO': '#F8BBD0'
-}
-
-def renderizar_paleta_colores_html(colores_disponibles: list, color_activo: str, df_modelo: pd.DataFrame) -> str:
-    """Genera los círculos visuales (swatches) de los colores del modelo e indica su stock."""
-    html_swatches = '<div style="display:flex; align-items:center; gap:8px; margin: 8px 0 10px 0; flex-wrap:wrap;">'
-    html_swatches += '<span style="color:#A0AAB2; font-size:0.85rem; margin-right:2px;">Colores del modelo:</span>'
-
-    for col in colores_disponibles:
-        col_clean = str(col).strip().upper()
-        fondo = PALETA_COLORES_HEX.get(col_clean, '#888888')
-        es_activo = (col_clean == str(color_activo).strip().upper())
-
-        stock_color = df_modelo[df_modelo['color_limpio'] == col_clean]['existencia_num'].sum()
-        sin_stock = stock_color <= 0
-
-        borde = '2.5px solid #CCFF00' if es_activo else '1.5px solid #4A505E'
-        sombra = '0 0 8px rgba(204, 255, 0, 0.6)' if es_activo else 'none'
-        escala = 'transform: scale(1.15);' if es_activo else ''
-        opacidad = 'opacity: 0.4;' if sin_stock else 'opacity: 1;'
-        titulo = f"{col_clean} (Sin stock)" if sin_stock else f"{col_clean} ({int(stock_color)} pzas)"
-
-        html_swatches += (
-            f'<span title="{titulo}" style="'
-            f'display:inline-block; width:20px; height:20px; border-radius:50%; '
-            f'background:{fondo}; border:{borde}; box-shadow:{sombra}; {escala} {opacidad} cursor:help;">'
-            f'</span>'
-        )
-
-    html_swatches += '</div>'
-    return html_swatches
-
 def detectar_talla_fila(row) -> str:
     """Obtiene la talla desde la BD o la decodifica del penúltimo carácter del SKU."""
     talla_col = str(row.get('talla', '')).strip().upper()
@@ -620,14 +560,12 @@ try:
                                 st.subheader(f"{prenda_nombre} — Talla {talla_elegida} (AGOTADO)")
                                 st.markdown(f"<span style='color:#A0AAB2;'>{desc_orig}</span>", unsafe_allow_html=True)
                                 st.markdown(f"<span style='color:#A0AAB2;'>Color: **{color_p}** | Talla: **{talla_elegida}** | SKU:</span> <span class='badge-sku'>{codigo_sku}</span>", unsafe_allow_html=True)
-                                st.markdown(renderizar_paleta_colores_html(colores_disponibles, color_p, grupo_df), unsafe_allow_html=True)
                                 st.markdown(f"<p class='card-precio-agotado'>${precio_v:,.2f} MXN</p>", unsafe_allow_html=True)
                             else:
                                 st.subheader(f"{prenda_nombre}")
                                 st.markdown(f"<span style='color:#D0D7DE;'>{desc_orig}</span>", unsafe_allow_html=True)
                                 st.markdown(f"<span style='color:#A0AAB2;'>Color: **{color_p}** | Talla: **{talla_elegida}** | SKU:</span> <span class='badge-sku'>{codigo_sku}</span>", unsafe_allow_html=True)
                                 st.caption(f"🟢 Stock en {color_p} / talla {talla_elegida}: **{existencia_actual}** pzas")
-                                st.markdown(renderizar_paleta_colores_html(colores_disponibles, color_p, grupo_df), unsafe_allow_html=True)
                                 st.markdown(f"<p class='card-precio'>${precio_v:,.2f} MXN</p>", unsafe_allow_html=True)
 
                             with st.expander("📖 Detalles y Tecnología Textil"):
