@@ -3,7 +3,6 @@ import requests
 import pandas as pd
 from urllib.parse import quote
 import ast
-import os
 
 # --- CONFIGURACIÓN DE SEGURIDAD Y ACCESO ---
 CONTRASEÑA_ACCESO = "HechoEnMexico2026"  # Clave de acceso privado
@@ -41,7 +40,7 @@ st.markdown("""
         font-size: 0.95rem !important;
     }
 
-    /* Estilo pro para botones horizontales de selección de Talla (st.radio) */
+    /* Estilo pro para botones horizontales de selección (st.radio) */
     div[role="radiogroup"] {
         display: flex;
         flex-wrap: wrap;
@@ -76,7 +75,7 @@ st.markdown("""
         align-items: center;
         gap: 20px;
     }
-    
+
     /* Contenedor del Isotipo K Naranja */
     .kinetik-logo-k {
         background-color: #1A1D24;
@@ -157,10 +156,10 @@ st.markdown("""
     [data-testid="stImage"] img {
         width: 100% !important;
         height: auto !important;
-        max-height: 750px !important; 
+        max-height: 750px !important;
         object-fit: contain !important;
         border-radius: 8px;
-        background-color: #12141A; 
+        background-color: #12141A;
     }
 
     /* PRENDAS AGOTADAS */
@@ -275,7 +274,7 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# --- MAPEO AUXILIAR DE TALLAS POR CÓDIGO SKU (FALLBACK SI LA COLUMNA 'talla' VIENE VACÍA) ---
+# --- MAPEO AUXILIAR DE TALLAS POR CÓDIGO SKU ---
 CODIGO_A_TALLA = {
     '1': 'XS', '2': 'S', '3': 'M', '4': 'G', '5': 'XG', '6': 'XXG', '7': 'UNITALLA'
 }
@@ -311,36 +310,47 @@ PALETA_COLORES_HEX = {
     'ROSA PALIDO': '#F8BBD0'
 }
 
-def renderizar_paleta_colores_html(colores_disponibles: list, color_activo: str) -> str:
-    """Genera los círculos visuales (swatches) de colores disponibles en inventario para esa prenda."""
+def renderizar_paleta_colores_html(colores_disponibles: list, color_activo: str, df_modelo: pd.DataFrame) -> str:
+    """Genera los círculos visuales (swatches) de colores del modelo e indica si tienen existencia."""
     html_swatches = '<div style="display:flex; align-items:center; gap:8px; margin: 8px 0 10px 0; flex-wrap:wrap;">'
-    html_swatches += '<span style="color:#A0AAB2; font-size:0.85rem; margin-right:2px;">Colores en stock:</span>'
-    
+    html_swatches += '<span style="color:#A0AAB2; font-size:0.85rem; margin-right:2px;">Colores del modelo:</span>'
+
     for col in colores_disponibles:
         col_clean = str(col).strip().upper()
         fondo = PALETA_COLORES_HEX.get(col_clean, '#888888')
         es_activo = (col_clean == str(color_activo).strip().upper())
-        
+
+        stock_color = df_modelo[df_modelo['color_limpio'] == col_clean]['existencia_num'].sum()
+        sin_stock = stock_color <= 0
+
         borde = '2.5px solid #CCFF00' if es_activo else '1.5px solid #4A505E'
         sombra = '0 0 8px rgba(204, 255, 0, 0.6)' if es_activo else 'none'
         escala = 'transform: scale(1.15);' if es_activo else ''
-        
+        opacidad = 'opacity: 0.4;' if sin_stock else 'opacity: 1;'
+        titulo = f"{col_clean} (Sin stock)" if sin_stock else f"{col_clean} ({int(stock_color)} pzas)"
+
         html_swatches += (
-            f'<span title="{col_clean}" style="'
+            f'<span title="{titulo}" style="'
             f'display:inline-block; width:20px; height:20px; border-radius:50%; '
-            f'background:{fondo}; border:{borde}; box-shadow:{sombra}; {escala} cursor:help;">'
+            f'background:{fondo}; border:{borde}; box-shadow:{sombra}; {escala} {opacidad} cursor:help;">'
             f'</span>'
         )
-    
+
     html_swatches += '</div>'
     return html_swatches
 
 def detectar_talla_fila(row) -> str:
-    """Obtiene la talla oficial desde la columna 'talla' o la deduce del penúltimo dígito del SKU."""
+    """Obtiene la talla oficial desde la columna 'talla' o la deduce del SKU."""
     talla_col = str(row.get('talla', '')).strip().upper()
     if talla_col and talla_col not in ['NAN', 'NONE', '']:
         return talla_col
-    sku = str(row.get('codigo', '')).strip()
+    sku = str(row.get('codigo', '')).strip().upper()
+    if sku.endswith('XG'):
+        return 'XG'
+    if sku.endswith('XXG'):
+        return 'XXG'
+    if len(sku) >= 2 and sku[-1] in CODIGO_A_TALLA:
+        return CODIGO_A_TALLA[sku[-1]]
     if len(sku) >= 7:
         return CODIGO_A_TALLA.get(sku[-2], 'UNITALLA')
     return 'UNITALLA'
@@ -357,14 +367,32 @@ def extraer_imagenes_fila(row) -> list:
             lista_imagenes = [raw_imgs] if raw_imgs else []
     elif isinstance(raw_imgs, list):
         lista_imagenes = raw_imgs
-    
+
     if not lista_imagenes and row.get('imagen_url'):
         lista_imagenes = [row.get('imagen_url')]
 
     return [
-        img for img in lista_imagenes 
+        img for img in lista_imagenes
         if str(img).strip() and str(img).strip().lower() not in ["nan", "none"]
     ]
+
+def obtener_imagenes_para_color_y_talla(row_exacta, df_color: pd.DataFrame, df_modelo: pd.DataFrame) -> list:
+    """Prioriza imágenes del SKU exacto; si no tiene, usa las de otra talla del mismo color; si no, del modelo."""
+    imgs = extraer_imagenes_fila(row_exacta)
+    if imgs:
+        return imgs
+
+    for _, alt_row in df_color.iterrows():
+        alt_imgs = extraer_imagenes_fila(alt_row)
+        if alt_imgs:
+            return alt_imgs
+
+    for _, mod_row in df_modelo.iterrows():
+        mod_imgs = extraer_imagenes_fila(mod_row)
+        if mod_imgs:
+            return mod_imgs
+
+    return []
 
 # --- MÓDULO DE AUTENTICACIÓN ---
 def verificar_contraseña():
@@ -385,7 +413,7 @@ def verificar_contraseña():
             """, unsafe_allow_html=True)
             pwd_input = st.text_input("Contraseña de Acceso:", type="password", key="pwd_acceso")
             btn_ingresar = st.button("🔑 Entrar a la Tienda", use_container_width=True)
-            
+
             if btn_ingresar:
                 if pwd_input == CONTRASEÑA_ACCESO:
                     st.session_state["autenticado"] = True
@@ -436,16 +464,16 @@ try:
     res = requests.get(URL_FASTAPI_PRODUCTOS)
     if res.status_code == 200:
         productos = res.json()
-        
+
         if productos:
             df = pd.DataFrame(productos)
-            
+
             col_f1, col_f2 = st.columns([1, 2])
             with col_f1:
                 deptos = ["TODOS"] + sorted(list(df['departamento'].dropna().unique())) if 'departamento' in df.columns else ["TODOS"]
                 sel_depto = st.selectbox("🏷️ Departamento", deptos)
             with col_f2:
-                buscar = st.text_input("🔍 Buscar prenda, color o código", placeholder="Ej: LEGGIN, TRIX, NEGRO...")
+                buscar = st.text_input("🔍 Buscar prenda, color o código", placeholder="Ej: MANGA LARGA, VINO, 112213742...")
 
             df_filtrado = df.copy()
             if sel_depto != "TODOS":
@@ -453,20 +481,26 @@ try:
             if buscar:
                 df_filtrado = df_filtrado[
                     df_filtrado['descripcion_original'].astype(str).str.contains(buscar, case=False, na=False) |
+                    df_filtrado['prenda'].astype(str).str.contains(buscar, case=False, na=False) |
+                    df_filtrado['color'].astype(str).str.contains(buscar, case=False, na=False) |
                     df_filtrado['codigo'].astype(str).str.contains(buscar, case=False, na=False)
                 ]
 
             if not df_filtrado.empty:
-                # --- AGRUPACIÓN INTELIGENTE POR MODELO (PRENDA + COLOR + PRECIO) ---
+                df_filtrado = df_filtrado.copy()
                 df_filtrado['talla_limpia'] = df_filtrado.apply(detectar_talla_fila, axis=1)
+                df_filtrado['color_limpio'] = df_filtrado['color'].fillna('N/A').astype(str).str.strip().str.upper()
+                df_filtrado['prenda_limpia'] = df_filtrado['prenda'].fillna('PRENDA').astype(str).str.strip().str.upper()
+                df_filtrado['existencia_num'] = pd.to_numeric(df_filtrado['existencia'], errors='coerce').fillna(0).astype(int)
+
+                # --- AGRUPACIÓN POR MODELO BASE (PRENDA + PRECIO) PARA UNIR COLORES Y TALLAS ---
                 df_filtrado['modelo_grupo'] = (
-                    df_filtrado['prenda'].astype(str).str.strip().str.upper() + "_" +
-                    df_filtrado['color'].astype(str).str.strip().str.upper() + "_" +
+                    df_filtrado['prenda_limpia'] + "_" +
                     df_filtrado['precio_venta'].astype(str)
                 )
 
                 grupos_modelos = list(df_filtrado.groupby('modelo_grupo', sort=False))
-                st.caption(f"⚡ Mostrando {len(grupos_modelos)} modelos en catálogo ({len(df_filtrado)} variantes de talla)")
+                st.caption(f"⚡ Mostrando {len(grupos_modelos)} modelos en catálogo ({len(df_filtrado)} variantes entre colores y tallas)")
                 st.divider()
 
                 cols = st.columns(3)
@@ -475,48 +509,74 @@ try:
                 for idx, (modelo_id, grupo_df) in enumerate(grupos_modelos):
                     grupo_df = grupo_df.copy()
                     grupo_df['orden_t'] = grupo_df['talla_limpia'].map(lambda x: orden_tallas.get(x, 99))
-                    grupo_df = grupo_df.sort_values('orden_t')
+                    grupo_df = grupo_df.sort_values(['orden_t', 'color_limpio'])
 
-                    tallas_disponibles = grupo_df['talla_limpia'].tolist()
+                    colores_disponibles = sorted(
+                        [c for c in grupo_df['color_limpio'].unique().tolist() if c and c != 'N/A']
+                    )
+                    if not colores_disponibles:
+                        colores_disponibles = ['N/A']
+
+                    tallas_modelo = sorted(
+                        grupo_df['talla_limpia'].unique().tolist(),
+                        key=lambda x: orden_tallas.get(x, 99)
+                    )
 
                     with cols[idx % 3]:
                         with st.container(border=True):
-                            # --- SELECTOR DE TALLA POR PRENDA ---
-                            if len(tallas_disponibles) > 1:
-                                talla_elegida = st.radio(
-                                    "📏 Selecciona tu Talla:",
-                                    options=tallas_disponibles,
+                            # --- SELECTOR DE COLOR POR BOTONES DE RADIO ---
+                            if len(colores_disponibles) > 1:
+                                color_elegido = st.radio(
+                                    "🎨 Selecciona el Color:",
+                                    options=colores_disponibles,
                                     horizontal=True,
-                                    key=f"radio_talla_{modelo_id}"
+                                    key=f"radio_color_{modelo_id}"
                                 )
                             else:
-                                talla_elegida = tallas_disponibles[0]
+                                color_elegido = colores_disponibles[0]
+                                st.markdown(f"<span style='color:#B8FF33; font-size:0.9rem;'>🎨 Color único: <b>{color_elegido}</b></span>", unsafe_allow_html=True)
+
+                            # Filtramos las variantes del color elegido
+                            sub_color_df = grupo_df[grupo_df['color_limpio'] == color_elegido].copy()
+                            tallas_para_color = sub_color_df['talla_limpia'].tolist() if not sub_color_df.empty else tallas_modelo
+
+                            # --- SELECTOR DE TALLA POR BOTONES DE RADIO ---
+                            if len(tallas_para_color) > 1:
+                                talla_elegida = st.radio(
+                                    "📏 Selecciona tu Talla:",
+                                    options=tallas_para_color,
+                                    horizontal=True,
+                                    key=f"radio_talla_{modelo_id}_{color_elegido}"
+                                )
+                            else:
+                                talla_elegida = tallas_para_color[0]
                                 st.markdown(f"<span style='color:#B8FF33; font-size:0.9rem;'>📏 Talla única disponible: <b>{talla_elegida}</b></span>", unsafe_allow_html=True)
 
-                            # Obtenemos la fila exacta de la talla seleccionada
-                            row = grupo_df[grupo_df['talla_limpia'] == talla_elegida].iloc[0]
+                            # Obtenemos la fila exacta para color + talla (con respaldo si falta esa combinación)
+                            fila_match = sub_color_df[sub_color_df['talla_limpia'] == talla_elegida]
+                            if not fila_match.empty:
+                                row = fila_match.iloc[0]
+                            elif not sub_color_df.empty:
+                                row = sub_color_df.iloc[0]
+                                talla_elegida = row['talla_limpia']
+                            else:
+                                row = grupo_df.iloc[0]
 
                             codigo_sku = str(row.get('codigo', 'SKU'))
                             prenda_nombre = str(row.get('prenda', 'PRENDA')).upper()
                             desc_orig = str(row.get('descripcion_original', 'Prenda Hecho en México'))
                             precio_v = float(row.get('precio_venta', 0.0))
-                            color_p = str(row.get('color', 'N/A')).strip().upper()
+                            color_p = str(row.get('color_limpio', color_elegido)).strip().upper()
                             historia = str(row.get('historia_ia', 'Calidad textil garantizada.'))
-                            
-                            existencia_actual = int(row.get('existencia', 0)) if pd.notnull(row.get('existencia')) else 0
+
+                            existencia_actual = int(row.get('existencia_num', 0))
                             esta_agotado = existencia_actual <= 0
-                            
-                            # Total de likes combinados de todas las tallas del modelo
+
+                            # Total de likes combinados de todas las variantes del modelo
                             num_likes = int(grupo_df['total_likes'].fillna(0).sum()) if 'total_likes' in grupo_df.columns else 0
-                            
-                            # Extracción de imágenes con respaldo de galería compartida entre tallas del mismo modelo
-                            lista_imagenes_limpia = extraer_imagenes_fila(row)
-                            if not lista_imagenes_limpia:
-                                for _, alt_row in grupo_df.iterrows():
-                                    alt_imgs = extraer_imagenes_fila(alt_row)
-                                    if alt_imgs:
-                                        lista_imagenes_limpia = alt_imgs
-                                        break
+
+                            # Imágenes que cambian dinámicamente según el color elegido
+                            lista_imagenes_limpia = obtener_imagenes_para_color_y_talla(row, sub_color_df, grupo_df)
 
                             if lista_imagenes_limpia:
                                 if len(lista_imagenes_limpia) > 1:
@@ -531,38 +591,26 @@ try:
                                     renderizar_imagen_catalogo(img_url, esta_agotado)
                             else:
                                 renderizar_imagen_catalogo(PLACEHOLDER_OFICIAL, esta_agotado)
-                            
-                            # --- MUESTRAS DE COLOR OBTENIDAS DEL INVENTARIO PARA ESTE MODELO ---
-                            colores_en_inventario = sorted(
-                                df[
-                                    (df['prenda'].astype(str).str.strip().str.upper() == prenda_nombre) &
-                                    (df['precio_venta'] == precio_v) &
-                                    (df['existencia'].fillna(0) > 0)
-                                ]['color'].dropna().astype(str).str.strip().str.upper().unique().tolist()
-                            )
-                            if color_p not in colores_en_inventario and color_p != 'N/A':
-                                colores_en_inventario.append(color_p)
-                                colores_en_inventario.sort()
 
                             if esta_agotado:
                                 st.subheader(f"{prenda_nombre} — Talla {talla_elegida} (AGOTADO)")
                                 st.markdown(f"<span style='color:#A0AAB2;'>{desc_orig}</span>", unsafe_allow_html=True)
                                 st.markdown(f"<span style='color:#A0AAB2;'>Color: **{color_p}** | Talla: **{talla_elegida}** | SKU:</span> <span class='badge-sku'>{codigo_sku}</span>", unsafe_allow_html=True)
-                                st.markdown(renderizar_paleta_colores_html(colores_en_inventario, color_p), unsafe_allow_html=True)
+                                st.markdown(renderizar_paleta_colores_html(colores_disponibles, color_p, grupo_df), unsafe_allow_html=True)
                                 st.markdown(f"<p class='card-precio-agotado'>${precio_v:,.2f} MXN</p>", unsafe_allow_html=True)
                             else:
                                 st.subheader(f"{prenda_nombre}")
                                 st.markdown(f"<span style='color:#D0D7DE;'>{desc_orig}</span>", unsafe_allow_html=True)
                                 st.markdown(f"<span style='color:#A0AAB2;'>Color: **{color_p}** | Talla: **{talla_elegida}** | SKU:</span> <span class='badge-sku'>{codigo_sku}</span>", unsafe_allow_html=True)
-                                st.caption(f"🟢 Stock en talla {talla_elegida}: **{existencia_actual}** pzas")
-                                st.markdown(renderizar_paleta_colores_html(colores_en_inventario, color_p), unsafe_allow_html=True)
+                                st.caption(f"🟢 Stock en {color_p} / talla {talla_elegida}: **{existencia_actual}** pzas")
+                                st.markdown(renderizar_paleta_colores_html(colores_disponibles, color_p, grupo_df), unsafe_allow_html=True)
                                 st.markdown(f"<p class='card-precio'>${precio_v:,.2f} MXN</p>", unsafe_allow_html=True)
-                            
+
                             with st.expander("📖 Detalles y Tecnología Textil"):
                                 st.write(historia)
-                            
-                            btn_like = st.button(f"❤️ Me Gusta ({num_likes})", key=f"like_{codigo_sku}_{modelo_id}", use_container_width=True)
-                            
+
+                            btn_like = st.button(f"❤️ Me Gusta ({num_likes})", key=f"like_{codigo_sku}_{modelo_id}_{color_p}_{talla_elegida}", use_container_width=True)
+
                             if btn_like:
                                 try:
                                     url_like = f"{URL_BASE_RENDER}/productos/{codigo_sku}/like"
@@ -576,7 +624,7 @@ try:
                                     st.error(f"Error de conexión al dar like: {err_like}")
 
                             if esta_agotado:
-                                st.warning(f"⚠️ Talla {talla_elegida} agotada. Selecciona otra talla arriba o dale ❤️ Me Gusta.")
+                                st.warning(f"⚠️ Sin stock en {color_p} talla {talla_elegida}. Prueba otro color o talla arriba, o dale ❤️ Me Gusta.")
                             else:
                                 if num_likes > 0:
                                     st.caption(f"🔥 ¡Alta demanda! {num_likes} personas ya la tienen en la mira.")
@@ -590,7 +638,7 @@ try:
                                     f"¿Me apoyas con mi pedido?"
                                 )
                                 url_wa = f"https://wa.me/{NUMERO_VENTAS_WHATSAPP}?text={quote(mensaje_wa)}"
-                                st.link_button(f"⚡ Pedir Talla {talla_elegida} por WhatsApp", url_wa, use_container_width=True)
+                                st.link_button(f"⚡ Pedir {color_p} ({talla_elegida}) por WhatsApp", url_wa, use_container_width=True)
             else:
                 st.info("No se encontraron prendas con esos filtros.")
         else:
