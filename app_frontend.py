@@ -255,7 +255,7 @@ with tab2:
             inv_min = st.number_input("Inventario Mínimo", min_value=0, value=5)
             inv_max = st.number_input("Inventario Máximo", min_value=0, value=50)
             
-            fotos_subidas = st.file_uploader("📷 Subir Galería de Fotos a Supabase Storage (Múltiples JPG / PNG)", type=["jpg", "jpeg", "png"], accept_multiple_files=True)
+            fotos_subidas = st.file_uploader("📷 Subir Galería de Fotos a Supabase Storage (Múltiples JPG / PNG / WEBP)", type=["jpg", "jpeg", "png", "webp"], accept_multiple_files=True)
 
         col_sku_disp, col_bar_disp, col_img_disp = st.columns([1, 1, 1])
         with col_sku_disp:
@@ -493,7 +493,7 @@ with tab4:
                     
                     nuevas_fotos_subidas = st.file_uploader(
                         "Selecciona las imágenes para este SKU:", 
-                        type=["jpg", "jpeg", "png"], 
+                        type=["jpg", "jpeg", "png", "webp"], 
                         accept_multiple_files=True,
                         key=f"uploader_{sku_a_editar}"
                     )
