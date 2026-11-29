@@ -5,37 +5,45 @@ from dotenv import load_dotenv
 # Cargamos el .env si estamos en local; en la nube (Render) leerá las variables de entorno del sistema
 load_dotenv()
 
-def generar_storytelling_mexicano(nombre_producto, descripcion_corta, estado_origen):
+
+def generar_storytelling_mexicano(nombre_producto, descripcion_corta):
     # Inicializamos el cliente oficial de Groq leyendo la llave directamente del entorno del servidor
     api_key = os.getenv("GROQ_API_KEY")
-    
+
     if not api_key:
-        print("🛑 Alerta: GROQ_API_KEY no detectada en el servidor.")
-        return "[ESPAÑOL]\nPrenda exclusiva Hecho en México. (Error: Falta configurar GROQ_API_KEY en la nube)\n\n[ENGLISH]\nExclusive product Made in Mexico."
+        print("Alerta: GROQ_API_KEY no detectada en el servidor.")
+        return (
+            "[ESPAÑOL]\nPrenda exclusiva Hecho en México. (Error: Falta configurar GROQ_API_KEY en la nube)\n\n"
+            "[ENGLISH]\nExclusive product Made in Mexico."
+        )
 
     client = Groq(api_key=api_key)
-    
+
     prompt = f"""
-    Eres un experto en marketing internacional de ropa deportiva y cultura mexicana. 
-    Producto: {descripcion_corta}
-    Origen: {estado_origen}
-    Descripción: {nombre_producto}
+    Eres un redactor experto en marketing de ropa deportiva moderna de la marca KINETIK (Hecho en México).
+    Debes construir la historia resaltando específicamente estos 3 elementos:
+    1. Nombre / detalle del producto: {nombre_producto}
+    2. Descripción corta / característica clave: {descripcion_corta}
     
-    Genera dos historias cautivadoras para el producto.
-    
+
     ESTRUCTURA REQUERIDA:
     [ESPAÑOL]
-    Crea una descripción emocional y profesional de 1 párrafos que resalte 
-    la calidad de lo 'Hecho en México' y la tradición de {estado_origen}.
-    
+    Escribe 1 párrafo claro, dinámico y persuasivo que integre y enfatice de forma natural:
+    - El nombre o identificación del producto ({nombre_producto}),
+    - Lo que aporta la descripción corta ({descripcion_corta}),
+   
     [ENGLISH]
-    (Translate the same story into professional, high-end marketing English)
-    
-    REGLAS:
-    - No uses más de 2 párrafos en total.
-    - Mantén el tono artesanal y premium.
+    Escribe 1 párrafo en inglés natural y profesional para marketing deportivo que enfatice exactamente esos mismos 2 puntos ({nombre_producto}, {descripcion_corta}) con el mismo enfoque de KINETIK.
+
+    REGLAS OBLIGATORIAS:
+    - Máximo 2 párrafos en total (uno en [ESPAÑOL] y uno en [ENGLISH]).
+    - Enfatiza claramente los 3 argumentos recibidos: nombre del producto, descripción corta.
+    - KINETIK CONFECCIONA prendas deportivas de calidad; NUNCA digas que KINETIK "teje" ni que hace "artesanías" o cosas "tradicionales" / folclóricas.
+    - PROHIBIDO usar las palabras: "tejido", "tejidos", "fibra", "fibras", "teje", "tejida", "telar", "artesanía", "artesanías", "tradición", "tradicional", "herencia".
+    - Usa términos como "confección", "prenda", "manufactura", "comodidad", "suavidad".
+    - No incluyas encabezados extra ni explicaciones fuera de [ESPAÑOL] y [ENGLISH].
     """
-    
+
     try:
         # Petición directa a la API de Groq en la nube con el modelo qwen/qwen3.8-27b
         completion = client.chat.completions.create(
@@ -43,23 +51,35 @@ def generar_storytelling_mexicano(nombre_producto, descripcion_corta, estado_ori
             messages=[
                 {
                     "role": "system",
-                    "content": "Eres un redactor experto en marketing de moda y cultura mexicana de lujo."
+                    "content": (
+                        "Eres un redactor de marketing deportivo moderno para KINETIK. "
+                        "Construyes reseñas destacando siempre el nombre del producto, su descripción corta y su origen en el estado indicado, "
+                        "enfocándote en confección, prenda, manufactura, comodidad, suavidad"
+                        "Nunca uses tejido, tejidos, fibra, fibras, teje, artesanía, tradición"
+                    ),
                 },
                 {
                     "role": "user",
-                    "content": prompt
-                }
+                    "content": prompt,
+                },
             ],
-            temperature=0.7,
+            temperature=0.65,
             max_tokens=800,
         )
-        
+
         respuesta_texto = completion.choices[0].message.content
         if respuesta_texto and respuesta_texto.strip():
             return respuesta_texto.strip()
-        else:
-            return "[ESPAÑOL]\nPrenda de alta calidad Hecho en México.\n\n[ENGLISH]\nPremium product Made in Mexico."
-            
+        return (
+            f"[ESPAÑOL]\n{nombre_producto} ({descripcion_corta}), confeccionado por KINETIK "
+            "Hecho en México para ofrecer comodidad y calidad en las prendas para ejercitarse.\n\n"
+            f"[ENGLISH]\n{nombre_producto} ({descripcion_corta}), crafted  by KINETIK "
+            "Made in Mexico for comfort and freedom of movement during workouts."
+        )
+
     except Exception as e:
-        print(f"🛑 Error conectando con la API de Groq en la nube: {e}")
-        return f"[ESPAÑOL]\nPrenda exclusiva Hecho en México.\n\n[ENGLISH]\nExclusive product Made in Mexico. (Error API Groq: {e})"
+        print(f"Error conectando con la API de Groq en la nube: {e}")
+        return (
+            "[ESPAÑOL]\nPrenda deportiva Hecho en México.\n\n"
+            f"[ENGLISH]\nAthletic apparel Made in Mexico. (Error API Groq: {e})"
+        )
