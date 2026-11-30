@@ -4,8 +4,7 @@ import pandas as pd
 from urllib.parse import quote
 import ast
 
-# --- CONFIGURACIÓN DE SEGURIDAD Y ACCESO ---
-CONTRASEÑA_ACCESO = "HechoEnMexico2026"  # Clave de acceso privado
+# --- CONFIGURACIÓN DE TIENDA ---
 NUMERO_VENTAS_WHATSAPP = "5215659113579"  # Tu WhatsApp comercial de ventas
 
 # URL oficial de la Ferrari en la nube (Render)
@@ -360,39 +359,6 @@ def obtener_imagenes_para_color_y_talla(row_exacta, df_color: pd.DataFrame, df_m
             return mod_imgs
 
     return []
-
-# --- MÓDULO DE AUTENTICACIÓN ---
-def verificar_contraseña():
-    if "autenticado" not in st.session_state:
-        st.session_state["autenticado"] = False
-
-    if not st.session_state["autenticado"]:
-        col_pad1, col_form, col_pad2 = st.columns([1, 2, 1])
-        with col_form:
-            st.markdown("""
-                <div class="kinetik-hero">
-                    <div class="kinetik-logo-k">K</div>
-                    <div class="kinetik-hero-content">
-                        <h1>KINETIK <span>ACCESS</span></h1>
-                        <p>Catálogo Privado — Ropa Deportiva Hecho en México</p>
-                    </div>
-                </div>
-            """, unsafe_allow_html=True)
-            pwd_input = st.text_input("Contraseña de Acceso:", type="password", key="pwd_acceso")
-            btn_ingresar = st.button("🔑 Entrar a la Tienda", use_container_width=True)
-
-            if btn_ingresar:
-                if pwd_input == CONTRASEÑA_ACCESO:
-                    st.session_state["autenticado"] = True
-                    st.success("¡Acceso concedido, compa!")
-                    st.rerun()
-                else:
-                    st.error("🚫 Contraseña incorrecta. Pídesela al admin Ulises.")
-        return False
-    return True
-
-if not verificar_contraseña():
-    st.stop()
 
 # --- HERO BANNER CON LA K NARANJA ---
 st.markdown("""
