@@ -366,7 +366,7 @@ st.markdown("""
         <div class="kinetik-logo-k">K</div>
         <div class="kinetik-hero-content">
             <h1>KINETIK <span>IMPULSA CADA MOVIMIENTO</span></h1>
-            <p>Colección Oficial — Ropa deportiva de alto rendimiento. ¡Ingeniería textil 100% Mexicana! 🇲🇽</p>
+            <p>Catalogo Oficial — Ropa deportiva de alto rendimiento. ¡Ingeniería textil 100% Mexicana!</p>
         </div>
     </div>
 """, unsafe_allow_html=True)
