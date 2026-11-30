@@ -4,7 +4,7 @@ import pandas as pd
 from urllib.parse import quote
 import ast
 
-# --- CONFIGURACIÓN DE TIENDA ---
+# --- CONFIGURACIÓN DE Catalogo ---
 NUMERO_VENTAS_WHATSAPP = "5215659113579"  # Tu WhatsApp comercial de ventas
 
 # URL oficial de la Ferrari en la nube (Render)
@@ -12,7 +12,7 @@ URL_FASTAPI_PRODUCTOS = "https://kinetik-on-line.onrender.com/productos/"
 URL_BASE_RENDER = "https://kinetik-on-line.onrender.com"
 PLACEHOLDER_OFICIAL = "https://via.placeholder.com/400x300/1A1D24/CCFF00.png?text=KINETIK+Hecho+en+M%C3%A9xico"
 
-st.set_page_config(page_title="Hecho en México - KINETIK Tienda Oficial", page_icon="🇲🇽", layout="wide")
+st.set_page_config(page_title="Hecho en México - KINETIK Catalogo Oficial", page_icon="🇲🇽", layout="wide")
 
 # --- ESTILOS CSS: KINETIK DARK MODE + VERDE VOLT + LOGO NARANJA ---
 st.markdown("""
@@ -574,4 +574,4 @@ try:
     else:
         st.error(f"Error al conectar con el servidor backend: Status {res.status_code}")
 except Exception as e:
-    st.error(f"No se pudo cargar la tienda online: {e}")
+    st.error(f"No se pudo cargar la Catalogo online: {e}")
