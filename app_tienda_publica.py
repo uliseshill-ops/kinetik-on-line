@@ -12,6 +12,43 @@ URL_FASTAPI_PRODUCTOS = "https://kinetik-on-line.onrender.com/productos/"
 URL_BASE_RENDER = "https://kinetik-on-line.onrender.com"
 PLACEHOLDER_OFICIAL = "https://via.placeholder.com/400x300/1A1D24/CCFF00.png?text=KINETIK+Hecho+en+M%C3%A9xico"
 
+# Nombre exacto del archivo del logo en el repositorio
+NOMBRE_ARCHIVO_LOGO = "logo_kinetik_1_v10_(sin_fondo)_resultado.webp"
+
+
+def obtener_rutas_logo_candidatas() -> list:
+    """Busca el logo en la carpeta del script, el directorio actual y rutas relativas comunes."""
+    base_dir = Path(__file__).resolve().parent
+    cwd_dir = Path.cwd()
+    candidatas = [
+        base_dir / NOMBRE_ARCHIVO_LOGO,
+        cwd_dir / NOMBRE_ARCHIVO_LOGO,
+        Path(NOMBRE_ARCHIVO_LOGO),
+        base_dir / "static" / "imagenes" / NOMBRE_ARCHIVO_LOGO,
+        cwd_dir / "static" / "imagenes" / NOMBRE_ARCHIVO_LOGO,
+    ]
+    unicas = []
+    for p in candidatas:
+        if p not in unicas:
+            unicas.append(p)
+    return unicas
+
+
+def obtener_logo_html() -> str:
+    """Lee el archivo .webp del logo y devuelve un <img> en base64; si no existe, usa respaldo."""
+    for ruta in obtener_rutas_logo_candidatas():
+        try:
+            if ruta.exists() and ruta.is_file():
+                b64_data = base64.b64encode(ruta.read_bytes()).decode("utf-8")
+                return (
+                    f'<img src="data:image/webp;base64,{b64_data}" '
+                    f'alt="Logo KINETIK" class="kinetik-logo-img" />'
+                )
+        except Exception:
+            continue
+    return '<div class="kinetik-logo-k">K</div>'
+
+
 st.set_page_config(page_title="Hecho en México - KINETIK Tienda Oficial", page_icon="🇲🇽", layout="wide")
 
 # --- ESTILOS CSS: KINETIK DARK MODE + VERDE VOLT + LOGO NARANJA ---
